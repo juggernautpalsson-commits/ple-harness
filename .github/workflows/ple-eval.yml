@@ -1,0 +1,29 @@
+name: ple-eval
+on: {workflow_dispatch: {inputs: {tasks: {description: "comma task ids", default: "wind-diaphragm-shear"}}}}
+jobs:
+  eval:
+    runs-on: ubuntu-24.04   # public repo: 4 vCPU / 16 GB, free unlimited
+    timeout-minutes: 350    # under 6h job cap; one task per job
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk (toolchains we don't need)
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+      - name: Setup uv + Harbor
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          ~/.local/bin/uv tool install harbor==0.20.0 --with websockets
+      - name: Run one dev task
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          git clone --depth 1 https://github.com/google-research/ple ple-study
+          printf 'GEMINI_API_KEY=%s\nHF_TOKEN=%s\n' "$GEMINI_API_KEY" "$HF_TOKEN" > local.env
+          cd ple-study
+          uv run python eval/run.py ../ --env-file ../local.env --trials 1 --tasks "${{ inputs.tasks }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ple-run, path: "ple-study/runs/"}
