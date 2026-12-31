@@ -64,7 +64,7 @@ WRAP_UP = {
 }
 RESULT_CHARS = 20_000  # a longer tool result loses its middle
 # Seconds between retries once the SDK's own quick retries are exhausted.
-RETRY_WAITS = (5, 15, 30, 60, 120)
+RETRY_WAITS = (30, 60, 120, 300, 600, 900, 900)
 # How endpoints word a 400 saying the conversation no longer fits the context
 # window: Claude, OpenAI and vLLM, Gemini, xAI.
 CONTEXT_FULL = re.compile(
