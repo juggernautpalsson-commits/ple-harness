@@ -6,12 +6,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Collect scores from eval artifacts
+      - name: Debug harness crash + collect scores
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           for RUN in 52887315608 52898014010; do
             echo "=== RUN $RUN ==="
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | [.name,.status,.conclusion] | @tsv'
             mkdir -p "art-$RUN" && gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --dir "art-$RUN" || echo "download failed $RUN"
-            find "art-$RUN" -name results.json | sort | while read -r F; do echo "--- $F"; grep -E '"score"|"task"|"error"|exception' "$F" | head -5; done
+            find "art-$RUN" -name results.json | sort | while read -r F; do echo "--- $F"; grep -E '"score"' "$F" | head -2; done
           done
+          echo "=== DEBUG wind + data-hall trees ==="
+          find art-52887315608/ple-run-wind-diaphragm-shear art-52887315608/ple-run-data-hall-mep-routing -type f | head -100
+          echo "=== DEBUG error grep ==="
+          grep -R -I -i -E 'traceback|NonZeroAgent|exception|429|quota|api.key|permission denied|ModuleNotFound|ImportError|ConnectionError|timeout|timed out|exit code|stderr' art-52887315608/ple-run-wind-diaphragm-shear art-52887315608/ple-run-data-hall-mep-routing 2>/dev/null | cut -c1-300 | head -120
+          echo "=== DEBUG small log tails ==="
+          find art-52887315608/ple-run-wind-diaphragm-shear -type f \( -name '*.log' -o -name '*.txt' -o -name '*.json' \) -size -200k | head -20 | while read -r F; do echo "---TAIL $F"; tail -30 "$F" | cut -c1-300; done
