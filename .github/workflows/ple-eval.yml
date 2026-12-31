@@ -50,7 +50,7 @@ jobs:
           if [ "$FREE_GB" -lt 45 ]; then echo "::error::Disk guard failed: ${FREE_GB} GB free (<45 GB)"; exit 1; fi
       - name: Switch model on ephemeral runner only
         run: |
-          sed -i 's|^model_api:.*|model_api: google-cloud/gemini-3.5-flash-lite|' submission.yaml
+          sed -i 's|^model_api:.*|model_api: gemini/gemini-3.5-flash-lite|' submission.yaml
           grep '^model_api:' submission.yaml
       - name: Setup uv + Harbor
         run: |
