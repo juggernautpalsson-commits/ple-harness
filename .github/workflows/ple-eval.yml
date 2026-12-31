@@ -1,15 +1,25 @@
 name: ple-eval
-on: {workflow_dispatch: {inputs: {tasks: {description: "comma task ids", default: "wind-diaphragm-shear"}}}}
+on: {workflow_dispatch: {inputs: {tasks: {description: "comma task ids", default: "solar-supplemental-review"}}}}
 jobs:
   eval:
-    runs-on: ubuntu-24.04   # public repo: 4 vCPU / 16 GB, free unlimited
-    timeout-minutes: 350    # under 6h job cap; one task per job
+    runs-on: ubuntu-24.04  # public repo: 4 vCPU / 16 GB, free unlimited
+    timeout-minutes: 350  # under 6h job cap; one task per job
     steps:
       - uses: actions/checkout@v4
-      - name: Free disk (toolchains we don't need)
+      - name: Free disk (toolchains we don't need) + disk guard
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
           df -h /
+          FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          echo "Disk free after cleanup: ${FREE_GB} GB"
+          if [ "$FREE_GB" -lt 45 ]; then
+            echo "::error::Disk guard failed: ${FREE_GB} GB free (<45 GB required); re-dispatch for a new runner draw"
+            exit 1
+          fi
+      - name: Switch model on ephemeral runner only
+        run: |
+          sed -i 's|^model_api:.*|model_api: gemini/gemini-3.5-flash-lite|' submission.yaml
+          grep '^model_api:' submission.yaml
       - name: Setup uv + Harbor
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
