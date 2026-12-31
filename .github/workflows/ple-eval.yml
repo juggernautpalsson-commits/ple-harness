@@ -1,31 +1,63 @@
 name: ple-eval
-on: {workflow_dispatch: {inputs: {tasks: {description: "comma task ids", default: "solar-supplemental-review"}}}}
+on: {workflow_dispatch: {}}
 jobs:
   eval:
-    runs-on: ubuntu-24.04  # public repo: 4 vCPU / 16 GB, free unlimited
-    timeout-minutes: 350  # under 6h job cap; one task per job
+    name: ${{ matrix.task }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        task:
+          - data-hall-mep-routing
+          - fire-test-validation-memo
+          - data-hall-mep-routing-offset
+          - eor-review-corrections
+          - foundation-strategy
+          - landscape-sheet-revision
+          - data-center-site-model
+          - engineers-estimate-check
+          - footing-settlement-verification
+          - solar-supplemental-review
+          - solar-witness-test-package
+          - frame-extension-method
+          - fire-solve-convergence
+          - les-mesh-resolution
+          - mv-conveyance-study
+          - data-hall-device-takeoff
+          - division-26-specifications
+          - heat-rejection-life-cycle-cost
+          - cooling-water-flush-plan
+          - wind-diaphragm-shear
+          - seismic-diaphragm-shear
+          - roof-deck-design
+          - fill-compaction-acceptance
+          - shoring-design-verification
+          - emergency-spillway-check
+          - pre-application-capacity-response
+          - permission-to-operate-memo
+          - backfeed-energization-reply
+          - lv-cable-sizing
     steps:
       - uses: actions/checkout@v4
-      - name: Free disk (toolchains we don't need) + disk guard
+      - name: Free disk + disk guard
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
           df -h /
           FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
           echo "Disk free after cleanup: ${FREE_GB} GB"
-          if [ "$FREE_GB" -lt 45 ]; then
-            echo "::error::Disk guard failed: ${FREE_GB} GB free (<45 GB required); re-dispatch for a new runner draw"
-            exit 1
-          fi
+          if [ "$FREE_GB" -lt 45 ]; then echo "::error::Disk guard failed: ${FREE_GB} GB free (<45 GB)"; exit 1; fi
       - name: Switch model on ephemeral runner only
         run: |
-          sed -i 's|^model_api:.*|model_api: gemini/gemini-3.5-flash-lite|' submission.yaml
+          sed -i 's|^model_api:.*|model_api: google-cloud/gemini-3.5-flash-lite|' submission.yaml
           grep '^model_api:' submission.yaml
       - name: Setup uv + Harbor
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           ~/.local/bin/uv tool install harbor==0.20.0 --with websockets
-      - name: Run one dev task
+      - name: Run ${{ matrix.task }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -33,7 +65,12 @@ jobs:
           git clone --depth 1 https://github.com/google-research/ple ple-study
           printf 'GEMINI_API_KEY=%s\nHF_TOKEN=%s\n' "$GEMINI_API_KEY" "$HF_TOKEN" > local.env
           cd ple-study
-          uv run python eval/run.py ../ --env-file ../local.env --trials 1 --tasks "${{ inputs.tasks }}"
+          uv run python eval/run.py ../ --env-file ../local.env --trials 1 --tasks "${{ matrix.task }}"
+      - name: Score summary
+        if: always()
+        run: |
+          echo "TASK=${{ matrix.task }}"
+          find ple-study/runs -name results.json -exec echo {} \; -exec cat {} \; 2>/dev/null || echo "no results.json"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: ple-run, path: "ple-study/runs/"}
+        with: {name: "ple-run-${{ matrix.task }}", path: "ple-study/runs/", if-no-files-found: ignore}
