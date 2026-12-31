@@ -1,0 +1,21 @@
+name: ple-harvest
+on: {workflow_dispatch: {}}
+permissions: {actions: read, contents: read}
+jobs:
+  harvest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Collect scores from eval runs
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          for RUN in 52887315608 52898014010; do
+            echo "=== RUN $RUN ==="
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | [.id,.name,.conclusion] | @tsv' > jobs.tsv
+            cat jobs.tsv
+            while IFS=$'\t' read -r ID NAME CONC; do
+              echo "--- $NAME ($CONC) job $ID"
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$ID/logs" > job.log 2>/dev/null || { echo "logs unavailable"; continue; }
+              grep -E 'Disk free after cleanup|TASK=|"score"|no results.json|Process completed with exit code' job.log | sed -E 's/^[^ ]+ //' | tail -20
+            done < jobs.tsv
+          done
